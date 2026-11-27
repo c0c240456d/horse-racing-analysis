@@ -83,6 +83,7 @@ def apply_menu_style():
 .st-key-btn_jockey_card button,
 .st-key-btn_race_card button,
 .st-key-btn_condition_card button,
+.st-key-btn_comparison_card button,
 .st-key-btn_upcoming button,
 .st-key-btn_glossary button {
     border-radius: 10px;
@@ -99,6 +100,7 @@ def apply_menu_style():
 .st-key-btn_jockey_card button:hover,
 .st-key-btn_race_card button:hover,
 .st-key-btn_condition_card button:hover,
+.st-key-btn_comparison_card button:hover,
 .st-key-btn_upcoming button:hover,
 .st-key-btn_glossary button:hover {
     background-color: #20543c;
@@ -177,11 +179,8 @@ def show_mainmenu():
     apply_menu_style()
 
     # --------------------------------------
-    # トップバナー（HTML表示問題を修正）
+    # トップバナー
     # --------------------------------------
-
-    # HTMLを1行の文字列として構築することで
-    # Markdownのインデント解釈を回避する
 
     hero_html = (
         '<div class="hero">'
@@ -272,6 +271,20 @@ def show_mainmenu():
             "条件別検索",
             "condition_card"
         )
+
+    # --------------------------------------
+    # 3段目：馬・騎手比較
+    # --------------------------------------
+
+    search_card(
+        "⚖️",
+        "COMPARISON",
+        "馬・騎手比較",
+        "複数の馬や騎手を選択し、勝率・3着以内率・直近成績・条件別成績などを比較できます。",
+        "馬・騎手を比較する →",
+        "馬・騎手比較",
+        "comparison_card"
+    )
 
     # --------------------------------------
     # その他の機能
