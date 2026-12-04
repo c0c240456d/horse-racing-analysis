@@ -1,4 +1,3 @@
-
 import streamlit as st
 
 
@@ -15,7 +14,7 @@ st.set_page_config(
 
 
 from yougo import show_glossary
-from pages.mainmenu import show_mainmenu
+from views.mainmenu import show_mainmenu
 from views.uprece import show_upcoming_races
 from views.horse_search import show_horse_search
 from views.jockey_search import show_jockey_search
@@ -30,7 +29,6 @@ from views.condition_search import show_condition_search
 SEARCH_TYPES = [
     "馬検索",
     "騎手検索",
-    "過去レース検索",
     "条件別検索",
     "馬・騎手比較"
 ]
@@ -189,29 +187,6 @@ elif st.session_state.page == "検索":
         elif selected == "馬・騎手比較":
 
             show_comparison()
-
-        # ----------------------------------
-        # 過去レース検索
-        # ----------------------------------
-
-        elif selected == "過去レース検索":
-
-            st.date_input("開催日")
-
-            st.selectbox(
-                "競馬場",
-                [
-                    "選択してください",
-                    "東京",
-                    "中山",
-                    "京都",
-                    "阪神"
-                ]
-            )
-
-            st.info(
-                "過去レース検索機能は今後実装します。"
-            )
 
 
 # ==========================================

@@ -1,4 +1,3 @@
-
 import streamlit as st
 
 
@@ -81,7 +80,6 @@ def apply_menu_style():
 /* メインメニューのボタンのみ装飾 */
 .st-key-btn_horse_card button,
 .st-key-btn_jockey_card button,
-.st-key-btn_race_card button,
 .st-key-btn_condition_card button,
 .st-key-btn_comparison_card button,
 .st-key-btn_upcoming button,
@@ -98,7 +96,6 @@ def apply_menu_style():
 /* ホバー時 */
 .st-key-btn_horse_card button:hover,
 .st-key-btn_jockey_card button:hover,
-.st-key-btn_race_card button:hover,
 .st-key-btn_condition_card button:hover,
 .st-key-btn_comparison_card button:hover,
 .st-key-btn_upcoming button:hover,
@@ -245,23 +242,12 @@ def show_mainmenu():
         )
 
     # --------------------------------------
-    # 2段目：過去レース・条件別検索
+    # 2段目：条件別検索・馬と騎手の比較
     # --------------------------------------
 
     col3, col4 = st.columns(2, gap="large")
 
     with col3:
-        search_card(
-            "🏆",
-            "RACE HISTORY",
-            "過去レース検索",
-            "開催日や競馬場から、過去のレース結果を調べられます。",
-            "レースを検索する →",
-            "過去レース検索",
-            "race_card"
-        )
-
-    with col4:
         search_card(
             "📊",
             "ADVANCED SEARCH",
@@ -272,19 +258,16 @@ def show_mainmenu():
             "condition_card"
         )
 
-    # --------------------------------------
-    # 3段目：馬・騎手比較
-    # --------------------------------------
-
-    search_card(
-        "⚖️",
-        "COMPARISON",
-        "馬・騎手比較",
-        "複数の馬や騎手を選択し、勝率・3着以内率・直近成績・条件別成績などを比較できます。",
-        "馬・騎手を比較する →",
-        "馬・騎手比較",
-        "comparison_card"
-    )
+    with col4:
+        search_card(
+            "⚖️",
+            "COMPARISON",
+            "馬・騎手比較",
+            "複数の馬や騎手を選択し、勝率・3着以内率・直近成績・条件別成績などを比較できます。",
+            "馬・騎手を比較する →",
+            "馬・騎手比較",
+            "comparison_card"
+        )
 
     # --------------------------------------
     # その他の機能
