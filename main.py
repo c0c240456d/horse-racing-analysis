@@ -20,6 +20,7 @@ from views.horse_search import show_horse_search
 from views.jockey_search import show_jockey_search
 from views.comparison import show_comparison
 from views.condition_search import show_condition_search
+from views.project_guide import render as show_project_guide
 
 
 # ==========================================
@@ -116,6 +117,14 @@ with st.sidebar:
         args=("用語集",)
     )
 
+    # アプリの機能紹介
+    st.button(
+        "📘 アプリの機能紹介",
+        use_container_width=True,
+        on_click=change_page,
+        args=("機能紹介",)
+    )
+
 
 # ==========================================
 # メインダッシュボード
@@ -205,3 +214,11 @@ elif st.session_state.page == "開催予定レース":
 elif st.session_state.page == "用語集":
 
     show_glossary()
+
+# ==========================================
+# 機能紹介画面
+# ==========================================
+
+elif st.session_state.page == "機能紹介":
+
+    show_project_guide()
