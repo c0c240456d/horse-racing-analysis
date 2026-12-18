@@ -18,9 +18,7 @@ CSV_PATH = Path(__file__).resolve().parent.parent / "data" / "2023_2025_all_race
 PRIOR_STRENGTH = 4  # 2024・2025年の検証結果を踏まえた試験採用値
 WIN_WEIGHT = 0.5
 
-GREEN = "#20543c"
 FOREST_GREEN = "#2d6a4f"
-LIGHT_GREEN = "#8bc9a8"
 GOLD = "#c89d3c"
 SILVER = "#7f918c"
 BRONZE = "#b87344"
@@ -353,7 +351,7 @@ def calculate_horse_performance(filtered, prior_strength=PRIOR_STRENGTH):
 
 
 # ==========================================
-# 上位馬の評価比較グラフ
+# 上位馬の評価比較グラフ（ロリポップ）
 # ==========================================
 
 def rank_tier(rank):
@@ -372,31 +370,21 @@ def show_horse_ranking_chart(ranked):
         return
 
     with st.container(border=True):
-        col_mode, col_count = st.columns([3, 2])
-        with col_mode:
-            chart_mode = st.radio(
-                "グラフの種類",
-                [
-                    "評価ランキング（ロリポップ）",
-                    "勝率×3着以内率マップ",
-                    "勝率・3着以内率の比較",
-                ],
-                horizontal=True,
-                key="condition_chart_mode",
-            )
-        with col_count:
-            top_n = st.radio(
-                "表示頭数",
-                [5, 10, 15],
-                index=1,
-                horizontal=True,
-                format_func=lambda x: f"上位{x}頭",
-                key="condition_chart_top_n",
-            )
+        top_n = st.radio(
+            "表示頭数",
+            [5, 10, 15],
+            index=1,
+            horizontal=True,
+            format_func=lambda x: f"上位{x}頭",
+            key="condition_chart_top_n",
+        )
 
         top_df = ranked.head(top_n).copy()
         top_df["表示名"] = top_df.apply(
             lambda r: f"{int(r['順位'])}位  {r['馬名']}", axis=1
+        )
+        top_df["表示値"] = top_df.apply(
+            lambda r: f"{r['実績評価値']:.1f}（{int(r['出走数'])}戦）", axis=1
         )
         top_df["順位区分"] = top_df["順位"].map(rank_tier)
         top_df["開始値"] = 0.0
@@ -407,244 +395,106 @@ def show_horse_ranking_chart(ranked):
             range=[GOLD, SILVER, BRONZE, FOREST_GREEN],
         )
 
-        # ----------------------------------
-        # ① ロリポップチャート（メダル配色）
-        # ----------------------------------
-        if chart_mode == "評価ランキング（ロリポップ）":
-            top_df["表示値"] = top_df.apply(
-                lambda r: f"{r['実績評価値']:.1f}（{int(r['出走数'])}戦）", axis=1
-            )
+        max_val = float(top_df["実績評価値"].max())
+        x_max = min(125.0, max(50.0, max_val * 1.32))
 
-            max_val = float(top_df["実績評価値"].max())
-            x_max = min(125.0, max(50.0, max_val * 1.32))
+        y_axis = alt.Y(
+            "表示名:N",
+            title=None,
+            sort=labels,
+            axis=alt.Axis(
+                labelLimit=300,
+                labelFontSize=13,
+                labelPadding=12,
+            ),
+        )
 
-            y_axis = alt.Y(
-                "表示名:N",
-                title=None,
-                sort=labels,
-                axis=alt.Axis(
-                    labelLimit=300,
-                    labelFontSize=13,
-                    labelPadding=12,
-                ),
-            )
+        tooltips = [
+            alt.Tooltip("順位:Q", title="順位", format="d"),
+            alt.Tooltip("馬名:N", title="馬名"),
+            alt.Tooltip("実績評価値:Q", title="総合実績評価値", format=".1f"),
+            alt.Tooltip("出走数:Q", title="出走数", format="d"),
+            alt.Tooltip("勝率:Q", title="実際の勝率（%）", format=".1f"),
+            alt.Tooltip("3着以内率:Q", title="実際の3着以内率（%）", format=".1f"),
+            alt.Tooltip("データ量の目安:N", title="データ量の目安"),
+        ]
 
-            tooltips = [
-                alt.Tooltip("順位:Q", title="順位", format="d"),
-                alt.Tooltip("馬名:N", title="馬名"),
-                alt.Tooltip("実績評価値:Q", title="総合実績評価値", format=".1f"),
-                alt.Tooltip("出走数:Q", title="出走数", format="d"),
-                alt.Tooltip("勝率:Q", title="実際の勝率（%）", format=".1f"),
-                alt.Tooltip("3着以内率:Q", title="実際の3着以内率（%）", format=".1f"),
-                alt.Tooltip("データ量の目安:N", title="データ量の目安"),
-            ]
-
-            stems = (
-                alt.Chart(top_df)
-                .mark_rule(strokeWidth=4, opacity=0.85)
-                .encode(
-                    y=y_axis,
-                    x=alt.X(
-                        "開始値:Q",
-                        title="総合実績評価値",
-                        scale=alt.Scale(domain=[0, x_max]),
-                    ),
-                    x2="実績評価値:Q",
-                    color=alt.Color(
-                        "順位区分:N",
-                        scale=tier_scale,
-                        legend=alt.Legend(orient="top", title=None),
-                    ),
-                    tooltip=tooltips,
-                )
-            )
-
-            dots = (
-                alt.Chart(top_df)
-                .mark_circle(size=240, opacity=1.0)
-                .encode(
-                    y=y_axis,
-                    x=alt.X(
-                        "実績評価値:Q",
-                        title="総合実績評価値",
-                        scale=alt.Scale(domain=[0, x_max]),
-                    ),
-                    color=alt.Color("順位区分:N", scale=tier_scale, legend=None),
-                    tooltip=tooltips,
-                )
-            )
-
-            inner_dots = (
-                alt.Chart(top_df)
-                .mark_circle(size=55, color="#ffffff", opacity=0.95)
-                .encode(
-                    y=y_axis,
-                    x=alt.X(
-                        "実績評価値:Q",
-                        title="総合実績評価値",
-                        scale=alt.Scale(domain=[0, x_max]),
-                    ),
-                )
-            )
-
-            value_text = (
-                alt.Chart(top_df)
-                .mark_text(
-                    align="left",
-                    dx=14,
-                    fontSize=13,
-                    fontWeight="bold",
-                )
-                .encode(
-                    y=y_axis,
-                    x=alt.X(
-                        "実績評価値:Q",
-                        title="総合実績評価値",
-                        scale=alt.Scale(domain=[0, x_max]),
-                    ),
-                    text="表示値:N",
-                )
-            )
-
-            chart = (stems + dots + inner_dots + value_text).properties(
-                height=max(240, len(top_df) * 46)
-            )
-
-            st.altair_chart(chart, use_container_width=True)
-            st.caption(
-                "1位：金 ／ 2位：銀 ／ 3位：銅 ／ 4位以下：緑。"
-                "点や線にカーソルを合わせると勝率や3着以内率の詳細を確認できます。"
-            )
-
-        # ----------------------------------
-        # ② 勝率 × 3着以内率 バブルマップ
-        # ----------------------------------
-        elif chart_mode == "勝率×3着以内率マップ":
-            points = (
-                alt.Chart(top_df)
-                .mark_circle(
-                    opacity=0.88,
-                    stroke="#ffffff",
-                    strokeWidth=1.5,
-                )
-                .encode(
-                    x=alt.X(
-                        "3着以内率:Q",
-                        title="実際の3着以内率（%）",
-                        scale=alt.Scale(domain=[0, 108]),
-                    ),
-                    y=alt.Y(
-                        "勝率:Q",
-                        title="実際の勝率（%）",
-                        scale=alt.Scale(domain=[0, 108]),
-                    ),
-                    size=alt.Size(
-                        "出走数:Q",
-                        scale=alt.Scale(range=[160, 750]),
-                        legend=alt.Legend(title="出走数", orient="right"),
-                    ),
-                    color=alt.Color(
-                        "順位区分:N",
-                        scale=tier_scale,
-                        legend=alt.Legend(orient="top", title=None),
-                    ),
-                    tooltip=[
-                        alt.Tooltip("順位:Q", title="順位", format="d"),
-                        alt.Tooltip("馬名:N", title="馬名"),
-                        alt.Tooltip("実績評価値:Q", title="総合実績評価値", format=".1f"),
-                        alt.Tooltip("勝率:Q", title="実際の勝率（%）", format=".1f"),
-                        alt.Tooltip("3着以内率:Q", title="実際の3着以内率（%）", format=".1f"),
-                        alt.Tooltip("出走数:Q", title="出走数", format="d"),
-                    ],
-                )
-            )
-
-            name_labels = (
-                alt.Chart(top_df)
-                .mark_text(
-                    align="left",
-                    dx=12,
-                    dy=-6,
-                    fontSize=12,
-                )
-                .encode(
-                    x=alt.X("3着以内率:Q", title="実際の3着以内率（%）"),
-                    y=alt.Y("勝率:Q", title="実際の勝率（%）"),
-                    text="馬名:N",
-                )
-            )
-
-            chart = (points + name_labels).properties(height=400)
-            st.altair_chart(chart, use_container_width=True)
-            st.caption(
-                "右上にある馬ほど勝率・3着以内率ともに高く、円が大きいほど出走数が多いことを表します。"
-            )
-
-        # ----------------------------------
-        # ③ 勝率・3着以内率の比較（緑2色バー）
-        # ----------------------------------
-        else:
-            melted = top_df.melt(
-                id_vars=["表示名", "順位", "馬名", "出走数", "実績評価値"],
-                value_vars=["勝率", "3着以内率"],
-                var_name="指標",
-                value_name="割合",
-            )
-            melted["表示値"] = melted["割合"].map(lambda x: f"{x:.1f}%")
-
-            base = alt.Chart(melted).encode(
-                y=alt.Y(
-                    "表示名:N",
-                    title=None,
-                    sort=labels,
-                    axis=alt.Axis(
-                        labelLimit=300,
-                        labelFontSize=13,
-                        labelPadding=10,
-                    ),
-                ),
-                yOffset="指標:N",
+        stems = (
+            alt.Chart(top_df)
+            .mark_rule(strokeWidth=4, opacity=0.85)
+            .encode(
+                y=y_axis,
                 x=alt.X(
-                    "割合:Q",
-                    title="割合（%）",
-                    scale=alt.Scale(domain=[0, 118]),
-                    axis=alt.Axis(values=[0, 20, 40, 60, 80, 100]),
+                    "開始値:Q",
+                    title="総合実績評価値",
+                    scale=alt.Scale(domain=[0, x_max]),
                 ),
+                x2="実績評価値:Q",
                 color=alt.Color(
-                    "指標:N",
-                    scale=alt.Scale(
-                        domain=["勝率", "3着以内率"],
-                        range=[GREEN, LIGHT_GREEN],
-                    ),
+                    "順位区分:N",
+                    scale=tier_scale,
                     legend=alt.Legend(orient="top", title=None),
                 ),
-                tooltip=[
-                    alt.Tooltip("順位:Q", title="順位", format="d"),
-                    alt.Tooltip("馬名:N", title="馬名"),
-                    alt.Tooltip("指標:N", title="指標"),
-                    alt.Tooltip("表示値:N", title="割合"),
-                    alt.Tooltip("出走数:Q", title="出走数", format="d"),
-                    alt.Tooltip("実績評価値:Q", title="総合実績評価値", format=".1f"),
-                ],
+                tooltip=tooltips,
             )
+        )
 
-            bars = base.mark_bar(cornerRadiusEnd=4)
-            text = base.mark_text(
+        dots = (
+            alt.Chart(top_df)
+            .mark_circle(size=240, opacity=1.0)
+            .encode(
+                y=y_axis,
+                x=alt.X(
+                    "実績評価値:Q",
+                    title="総合実績評価値",
+                    scale=alt.Scale(domain=[0, x_max]),
+                ),
+                color=alt.Color("順位区分:N", scale=tier_scale, legend=None),
+                tooltip=tooltips,
+            )
+        )
+
+        inner_dots = (
+            alt.Chart(top_df)
+            .mark_circle(size=55, color="#ffffff", opacity=0.95)
+            .encode(
+                y=y_axis,
+                x=alt.X(
+                    "実績評価値:Q",
+                    title="総合実績評価値",
+                    scale=alt.Scale(domain=[0, x_max]),
+                ),
+            )
+        )
+
+        value_text = (
+            alt.Chart(top_df)
+            .mark_text(
                 align="left",
-                dx=5,
-                fontSize=12,
-            ).encode(
-                text="表示値:N"
+                dx=14,
+                fontSize=13,
+                fontWeight="bold",
             )
+            .encode(
+                y=y_axis,
+                x=alt.X(
+                    "実績評価値:Q",
+                    title="総合実績評価値",
+                    scale=alt.Scale(domain=[0, x_max]),
+                ),
+                text="表示値:N",
+            )
+        )
 
-            chart = (bars + text).properties(
-                height=max(240, len(top_df) * 56)
-            )
+        chart = (stems + dots + inner_dots + value_text).properties(
+            height=max(240, len(top_df) * 46)
+        )
 
-            st.altair_chart(chart, use_container_width=True)
-            st.caption(
-                "総合実績評価値の上位馬について、実際の勝率と3着以内率を並べて表示しています。"
-            )
+        st.altair_chart(chart, use_container_width=True)
+        st.caption(
+            "1位：金 ／ 2位：銀 ／ 3位：銅 ／ 4位以下：緑。"
+            "点や線にカーソルを合わせると勝率や3着以内率の詳細を確認できます。"
+        )
 
 
 def show_horse_analysis(filtered, filters):
