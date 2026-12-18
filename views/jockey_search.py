@@ -1,9 +1,9 @@
-
 import streamlit as st
 import altair as alt
 
 from utils.data_loader import load_data
 from utils.comparison_state import show_comparison_actions
+from utils.search_utils import search_name
 
 from views.horse_search import (
     apply_horse_style,
@@ -15,12 +15,12 @@ from views.horse_search import (
     calculate_results,
     show_result_table,
     show_rate_chart,
+    show_readable_chart,
     show_history,
     show_rank_chart,
     show_popularity_summary,
     trend_comment,
-    GREEN,
-    LIGHT_GREEN
+    GREEN
 )
 
 
@@ -34,20 +34,14 @@ def show_jockey_search():
 
     df = load_data()
 
-    # --------------------------------------
-    # 騎手名検索
-    # --------------------------------------
+    # ======================================
+    # 騎手名の予測検索
+    # ======================================
 
-    jockeys = sorted(
-        df["騎手"].dropna().unique().tolist()
-    )
-
-    jockey_name = st.selectbox(
-        "騎手名を検索",
-        jockeys,
-        index=None,
-        placeholder="騎手名を入力して検索",
-        key="jockey_search_name"
+    jockey_name = search_name(
+        df,
+        column="騎手",
+        key="jockey_search"
     )
 
     if jockey_name is None:
@@ -84,9 +78,9 @@ def show_jockey_search():
 
         return
 
-    # --------------------------------------
+    # ======================================
     # 基本成績
-    # --------------------------------------
+    # ======================================
 
     st.subheader("基本成績")
 
@@ -102,9 +96,9 @@ def show_jockey_search():
             "分析結果は参考値です。"
         )
 
-    # --------------------------------------
+    # ======================================
     # 分析結果のまとめ
-    # --------------------------------------
+    # ======================================
 
     with st.container(border=True):
 
@@ -148,9 +142,9 @@ def show_jockey_search():
             "騎手の能力だけを評価した結果ではありません。"
         )
 
-    # --------------------------------------
-    # タブ
-    # --------------------------------------
+    # ======================================
+    # タブ設定
+    # ======================================
 
     tab1, tab2, tab3, tab4, tab5 = st.tabs([
         "直近成績",
@@ -258,7 +252,9 @@ def show_jockey_search():
 
         min_count = st.slider(
             "グラフに表示する最低騎乗回数",
-            1, 100, 10,
+            1,
+            100,
+            10,
             key="jockey_condition_min"
         )
 
@@ -322,7 +318,9 @@ def show_jockey_search():
 
             min_count = st.slider(
                 "グラフに表示する最低騎乗回数",
-                1, 100, 10,
+                1,
+                100,
+                10,
                 key="jockey_popularity_min"
             )
 
@@ -364,7 +362,10 @@ def show_jockey_search():
                         title="人気順位",
                         axis=alt.Axis(
                             format="d",
-                            tickMinStep=1
+                            tickMinStep=1,
+                            tickCount=7,
+                            labelAngle=0,
+                            labelOverlap="greedy"
                         ),
                         scale=alt.Scale(zero=False)
                     ),
@@ -386,9 +387,19 @@ def show_jockey_search():
                             ],
                             range=[
                                 GREEN,
-                                LIGHT_GREEN
+                                "#47818c"
                             ]
+                        ),
+                        legend=alt.Legend(
+                            orient="top",
+                            title=None,
+                            columns=2
                         )
+                    ),
+
+                    strokeDash=alt.StrokeDash(
+                        "指標:N",
+                        legend=None
                     ),
 
                     tooltip=[
@@ -404,12 +415,9 @@ def show_jockey_search():
                         "騎乗回数:Q"
                     ]
 
-                ).properties(height=300)
+                ).properties(height=340)
 
-                st.altair_chart(
-                    chart,
-                    use_container_width=True
-                )
+                show_readable_chart(chart)
 
             st.caption(
                 "表には全人気順位を表示し、"

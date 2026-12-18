@@ -1,10 +1,11 @@
-
 import streamlit as st
 import pandas as pd
 import altair as alt
 from html import escape
+
 from utils.data_loader import load_data
 from utils.comparison_state import show_comparison_actions
+from utils.search_utils import search_name
 
 
 GREEN = "#20543c"
@@ -24,7 +25,7 @@ def apply_horse_style():
 
     .analysis-hero {
         background: linear-gradient(115deg, #103b30, #24624c);
-        padding: 28px 32px;
+        padding: clamp(18px, 3vw, 28px) clamp(16px, 3vw, 32px);
         border-radius: 16px;
         margin-bottom: 20px;
     }
@@ -54,7 +55,7 @@ def apply_horse_style():
     .analysis-metric {
         border: 1px solid #bad5c5;
         border-radius: 12px;
-        padding: 18px;
+        padding: clamp(10px, 1.5vw, 18px);
         background: #f1f7f3;
         min-width: 0;
     }
@@ -67,20 +68,71 @@ def apply_horse_style():
 
     .analysis-metric-name {
         color: #20543c;
-        font-size: 18px;
+        font-size: clamp(15px, 1.6vw, 18px);
         font-weight: 700;
+        line-height: 1.5;
         overflow-wrap: anywhere;
     }
 
     .analysis-metric-value {
         color: #20543c;
-        font-size: 28px;
+        font-size: clamp(19px, 2.2vw, 28px);
         font-weight: 750;
+        line-height: 1.4;
+        font-variant-numeric: tabular-nums;
         overflow-wrap: anywhere;
     }
 
     </style>
     """, unsafe_allow_html=True)
+
+
+# ==========================================
+# グラフ共通設定
+# ==========================================
+
+def show_readable_chart(chart):
+
+    chart = (
+        chart.properties(
+            padding={
+                "left": 8,
+                "right": 16,
+                "top": 10,
+                "bottom": 10
+            }
+        )
+        .configure_axis(
+            labelFontSize=13,
+            titleFontSize=14,
+            labelPadding=8,
+            titlePadding=12
+        )
+        .configure_legend(
+            labelFontSize=13,
+            titleFontSize=13,
+            labelLimit=220,
+            padding=8,
+            rowPadding=8
+        )
+        .configure_view(stroke=None)
+    )
+
+    st.altair_chart(
+        chart,
+        use_container_width=True
+    )
+
+
+def date_axis():
+
+    return alt.Axis(
+        format="%Y/%m/%d",
+        tickCount=5,
+        labelAngle=0,
+        labelOverlap="greedy",
+        labelFlush=False
+    )
 
 
 # ==========================================
@@ -133,7 +185,7 @@ def rank_text(value):
 
 
 # ==========================================
-# レースデータの整理
+# データ整理
 # ==========================================
 
 def sort_history(data):
@@ -191,11 +243,12 @@ def basic_metrics(data, count_label, recent=False):
     ):
 
         with col:
+
             metric_card(label, value)
 
 
 # ==========================================
-# 条件別成績の集計
+# 条件別成績の計算
 # ==========================================
 
 def calculate_results(
@@ -253,17 +306,14 @@ def show_result_table(result):
 
 
 # ==========================================
-# 勝率・3着以内率のグラフ
+# 勝率・3着以内率グラフ
 # ==========================================
 
 def show_rate_chart(result, condition, count_col):
 
     if result.empty:
 
-        st.info(
-            "表示できる成績データがありません。"
-        )
-
+        st.info("表示できる成績データがありません。")
         return
 
     data = result.copy()
@@ -273,68 +323,76 @@ def show_rate_chart(result, condition, count_col):
     if condition == "距離":
 
         data["分類"] = (
-            data[condition]
-            .astype(int)
-            .astype(str) + "m"
+            data[condition].astype(int).astype(str) + "m"
         )
 
     elif condition in ("年", "人気"):
 
         data["分類"] = (
-            data[condition]
-            .astype(int)
-            .astype(str)
+            data[condition].astype(int).astype(str)
         )
 
-    labels = data["分類"].tolist()
+    metrics = [
+        "勝率",
+        "3着以内率"
+    ]
 
     graph = data.melt(
         id_vars=["分類", count_col],
-        value_vars=["勝率", "3着以内率"],
+        value_vars=metrics,
         var_name="指標",
         value_name="割合"
-    ).dropna(subset=["割合"])
+    ).dropna(
+        subset=["割合"]
+    )
 
     if graph.empty:
 
-        st.info(
-            "割合を計算できるデータがありません。"
-        )
-
+        st.info("割合を計算できるデータがありません。")
         return
 
-    graph["表示値"] = (
-        graph["割合"]
-        .map(lambda x: f"{x:.1f}%")
+    graph["表示値"] = graph["割合"].map(
+        lambda x: f"{x:.1f}%"
     )
+
+    # 勝率と3着以内率を別々の行に表示
+    graph["表示項目"] = (
+        graph["分類"] + " / " + graph["指標"]
+    )
+
+    display_order = [
+        f"{label} / {metric}"
+        for label in data["分類"]
+        for metric in metrics
+    ]
 
     base = alt.Chart(graph).encode(
 
         y=alt.Y(
-            "分類:N",
-            title=condition,
-            sort=labels,
-            axis=alt.Axis(labelLimit=300)
+            "表示項目:N",
+            title=None,
+            sort=display_order,
+            axis=alt.Axis(
+                labelLimit=300,
+                labelOverlap=False
+            ),
+            scale=alt.Scale(
+                paddingInner=0.3,
+                paddingOuter=0.2
+            )
         ),
-
-        yOffset="指標:N",
 
         x=alt.X(
             "割合:Q",
             title="割合（%）",
-            scale=alt.Scale(domain=[0, 115]),
-            axis=alt.Axis(
-                values=[0, 20, 40, 60, 80, 100]
-            )
-        ),
-
-        color=alt.Color(
-            "指標:N",
             scale=alt.Scale(
-                domain=["勝率", "3着以内率"],
-                range=[GREEN, LIGHT_GREEN]
+                domain=[0, 125],
+                nice=False
             ),
-            legend=alt.Legend(orient="top")
+            axis=alt.Axis(
+                values=[0, 25, 50, 75, 100],
+                labelOverlap="greedy"
+            )
         ),
 
         tooltip=[
@@ -346,29 +404,40 @@ def show_rate_chart(result, condition, count_col):
                 format="d"
             )
         ]
-
     )
 
     bars = base.mark_bar(
-        cornerRadiusEnd=3
+        size=22,
+        cornerRadiusEnd=4
+    ).encode(
+
+        color=alt.Color(
+            "指標:N",
+            scale=alt.Scale(
+                domain=metrics,
+                range=[GREEN, LIGHT_GREEN]
+            ),
+            legend=None
+        )
     )
 
     text = base.mark_text(
         align="left",
-        dx=5,
-        fontSize=12
+        baseline="middle",
+        dx=8,
+        fontSize=13
     ).encode(
         text="表示値:N"
     )
 
     chart = (bars + text).properties(
-        height=max(180, len(labels) * 55)
+        height=max(
+            140,
+            len(display_order) * 38
+        )
     )
 
-    st.altair_chart(
-        chart,
-        use_container_width=True
-    )
+    show_readable_chart(chart)
 
 
 # ==========================================
@@ -379,9 +448,9 @@ def show_history(data, columns):
 
     history = data.copy()
 
-    history["日付"] = history[
-        "日付"
-    ].dt.strftime("%Y-%m-%d")
+    history["日付"] = history["日付"].dt.strftime(
+        "%Y-%m-%d"
+    )
 
     st.dataframe(
         history[columns],
@@ -411,15 +480,22 @@ def show_rank_chart(data, jockey=False):
     if jockey:
 
         chart_df["騎乗順"] = range(
-            1, len(chart_df) + 1
+            1,
+            len(chart_df) + 1
         )
 
         x = alt.X(
             "騎乗順:Q",
             title="騎乗順（古い順）",
+            scale=alt.Scale(
+                zero=False
+            ),
             axis=alt.Axis(
                 format="d",
-                tickMinStep=1
+                tickMinStep=1,
+                tickCount=7,
+                labelAngle=0,
+                labelOverlap="greedy"
             )
         )
 
@@ -428,9 +504,7 @@ def show_rank_chart(data, jockey=False):
         x = alt.X(
             "日付:T",
             title="開催日",
-            axis=alt.Axis(
-                format="%Y/%m/%d"
-            )
+            axis=date_axis()
         )
 
     tooltip = [
@@ -455,7 +529,11 @@ def show_rank_chart(data, jockey=False):
     ]
 
     if jockey:
-        tooltip.insert(1, "馬名:N")
+
+        tooltip.insert(
+            1,
+            "馬名:N"
+        )
 
     chart = alt.Chart(chart_df).mark_line(
         point=True,
@@ -476,26 +554,28 @@ def show_rank_chart(data, jockey=False):
             ),
             axis=alt.Axis(
                 format="d",
-                tickMinStep=1
+                tickMinStep=1,
+                tickCount=8,
+                labelOverlap="greedy"
             )
         ),
 
         tooltip=tooltip
 
-    ).properties(height=280)
-
-    st.altair_chart(
-        chart,
-        use_container_width=True
+    ).properties(
+        height=340
     )
+
+    show_readable_chart(chart)
 
     st.caption(
         "グラフの上に近いほど良い着順です。"
+        "ポイントにカーソルを合わせると詳細を確認できます。"
     )
 
 
 # ==========================================
-# 人気と実際の着順の分析
+# 人気と実際の着順
 # ==========================================
 
 def show_popularity_summary(data):
@@ -506,15 +586,11 @@ def show_popularity_summary(data):
 
     if data.empty:
 
-        st.info(
-            "人気に関するデータがありません。"
-        )
-
+        st.info("人気に関するデータがありません。")
         return data
 
     diff = (
-        data["人気"]
-        - data["着順数値"]
+        data["人気"] - data["着順数値"]
     )
 
     counts = [
@@ -551,36 +627,75 @@ def show_popularity_summary(data):
         graph["回数"] / len(data) * 100
     )
 
-    chart = alt.Chart(graph).mark_arc(
-        innerRadius=65
-    ).encode(
+    graph["表示値"] = graph["割合"].map(
+        lambda x: f"{x:.1f}%"
+    )
 
-        theta="回数:Q",
+    base = alt.Chart(graph).encode(
 
-        color=alt.Color(
+        y=alt.Y(
             "結果:N",
+            title=None,
+            sort=labels,
+            axis=alt.Axis(
+                labelLimit=200,
+                labelOverlap=False
+            )
+        ),
+
+        x=alt.X(
+            "割合:Q",
+            title="割合（%）",
             scale=alt.Scale(
-                domain=labels,
-                range=[ACCENT, GOLD, "#d08b85"]
+                domain=[0, 125],
+                nice=False
             ),
-            legend=alt.Legend(orient="bottom")
+            axis=alt.Axis(
+                values=[0, 25, 50, 75, 100],
+                labelOverlap="greedy"
+            )
         ),
 
         tooltip=[
             "結果:N",
             "回数:Q",
-            alt.Tooltip(
-                "割合:Q",
-                format=".1f"
-            )
+            "表示値:N"
         ]
-
-    ).properties(height=280)
-
-    st.altair_chart(
-        chart,
-        use_container_width=True
     )
+
+    bars = base.mark_bar(
+        size=28,
+        cornerRadiusEnd=4
+    ).encode(
+
+        color=alt.Color(
+            "結果:N",
+            scale=alt.Scale(
+                domain=labels,
+                range=[
+                    ACCENT,
+                    GOLD,
+                    "#d08b85"
+                ]
+            ),
+            legend=None
+        )
+    )
+
+    text = base.mark_text(
+        align="left",
+        baseline="middle",
+        dx=8,
+        fontSize=14
+    ).encode(
+        text="表示値:N"
+    )
+
+    chart = (bars + text).properties(
+        height=190
+    )
+
+    show_readable_chart(chart)
 
     st.caption(
         f"集計対象：人気と着順が確認できる{len(data):,}件。"
@@ -591,7 +706,7 @@ def show_popularity_summary(data):
 
 
 # ==========================================
-# 直近成績の分析コメント
+# 成績の分析コメント
 # ==========================================
 
 def trend_comment(data, n):
@@ -638,24 +753,14 @@ def show_horse_search():
 
     df = load_data()
 
-    # 馬名検索
-    horses = sorted(
-        df["馬名"].dropna().unique().tolist()
-    )
-
-    horse_name = st.selectbox(
-        "馬名を検索",
-        horses,
-        index=None,
-        placeholder="馬名を入力して検索",
-        key="horse_search_name"
+    # ひらがな・カタカナ検索に対応
+    horse_name = search_name(
+        df,
+        column="馬名",
+        key="horse_search"
     )
 
     if horse_name is None:
-
-        st.info(
-            "検索したい馬の名前を入力してください。"
-        )
 
         return
 
@@ -670,7 +775,6 @@ def show_horse_search():
         f"🐎 {horse_name}"
     )
 
-    # 比較リスト
     show_comparison_actions(
         "馬",
         horse_name
@@ -684,7 +788,10 @@ def show_horse_search():
 
         return
 
+    # ======================================
     # 基本成績
+    # ======================================
+
     st.subheader("基本成績")
 
     basic_metrics(
@@ -699,10 +806,15 @@ def show_horse_search():
             "分析結果は参考値です。"
         )
 
-    # 分析コメント
+    # ======================================
+    # 分析結果のまとめ
+    # ======================================
+
     with st.container(border=True):
 
-        st.markdown("### 分析結果のまとめ")
+        st.markdown(
+            "### 分析結果のまとめ"
+        )
 
         st.write(
             f"集計期間内に{len(valid)}回の出走があり、"
@@ -727,14 +839,20 @@ def show_horse_search():
                 "得意な条件の判断には注意が必要です。"
             )
 
-        trend_comment(valid, 5)
+        trend_comment(
+            valid,
+            5
+        )
 
         st.caption(
             "過去の成績は今後のレース結果を"
             "保証するものではありません。"
         )
 
+    # ======================================
     # タブ
+    # ======================================
+
     tab1, tab2, tab3, tab4 = st.tabs([
         "直近成績",
         "条件別成績",
@@ -743,12 +861,14 @@ def show_horse_search():
     ])
 
     # ======================================
-    # タブ1：直近成績
+    # 直近成績
     # ======================================
 
     with tab1:
 
-        st.subheader("直近の成績")
+        st.subheader(
+            "直近の成績"
+        )
 
         n = st.selectbox(
             "表示する出走回数",
@@ -770,7 +890,9 @@ def show_horse_search():
             recent=True
         )
 
-        st.markdown("### 着順の推移")
+        st.markdown(
+            "### 着順の推移"
+        )
 
         show_rank_chart(recent)
 
@@ -788,12 +910,14 @@ def show_horse_search():
         )
 
     # ======================================
-    # タブ2：条件別成績
+    # 条件別成績
     # ======================================
 
     with tab2:
 
-        st.subheader("条件別成績")
+        st.subheader(
+            "条件別成績"
+        )
 
         condition = st.selectbox(
             "分析する条件",
@@ -809,7 +933,9 @@ def show_horse_search():
 
         min_count = st.slider(
             "グラフに表示する最低出走回数",
-            1, 10, 1,
+            1,
+            10,
+            1,
             key="horse_min_count"
         )
 
@@ -841,12 +967,14 @@ def show_horse_search():
         )
 
     # ======================================
-    # タブ3：人気分析
+    # 人気分析
     # ======================================
 
     with tab3:
 
-        st.subheader("人気と実際の着順")
+        st.subheader(
+            "人気と実際の着順"
+        )
 
         popularity = show_popularity_summary(
             valid
@@ -859,7 +987,11 @@ def show_horse_search():
             )
 
             graph = popularity[
-                ["日付", "人気", "着順数値"]
+                [
+                    "日付",
+                    "人気",
+                    "着順数値"
+                ]
             ].melt(
                 id_vars="日付",
                 var_name="指標",
@@ -885,9 +1017,7 @@ def show_horse_search():
                 x=alt.X(
                     "日付:T",
                     title="開催日",
-                    axis=alt.Axis(
-                        format="%Y/%m/%d"
-                    )
+                    axis=date_axis()
                 ),
 
                 y=alt.Y(
@@ -901,7 +1031,9 @@ def show_horse_search():
                     ),
                     axis=alt.Axis(
                         format="d",
-                        tickMinStep=1
+                        tickMinStep=1,
+                        tickCount=8,
+                        labelOverlap="greedy"
                     )
                 ),
 
@@ -912,38 +1044,59 @@ def show_horse_search():
                             "人気",
                             "実際の着順"
                         ],
-                        range=[GOLD, ACCENT]
+                        range=[
+                            GOLD,
+                            ACCENT
+                        ]
+                    ),
+                    legend=alt.Legend(
+                        orient="top",
+                        title=None,
+                        columns=2
                     )
                 ),
 
-                strokeDash="指標:N",
+                strokeDash=alt.StrokeDash(
+                    "指標:N",
+                    legend=None
+                ),
 
                 tooltip=[
+
                     alt.Tooltip(
                         "日付:T",
                         format="%Y-%m-%d"
                     ),
+
                     "指標:N",
+
                     alt.Tooltip(
                         "順位:Q",
                         format="d"
                     )
+
                 ]
 
-            ).properties(height=280)
+            ).properties(
+                height=340
+            )
 
-            st.altair_chart(
-                chart,
-                use_container_width=True
+            show_readable_chart(chart)
+
+            st.caption(
+                "日付や順位の詳細は、グラフ上のポイントに"
+                "カーソルを合わせると確認できます。"
             )
 
     # ======================================
-    # タブ4：レース履歴
+    # レース履歴
     # ======================================
 
     with tab4:
 
-        st.subheader("過去のレース結果")
+        st.subheader(
+            "過去のレース結果"
+        )
 
         show_history(
             horse_df,
