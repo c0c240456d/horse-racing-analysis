@@ -4,3 +4,7 @@ plotly
 altair
 streamlit-searchbox
 pykakasi
+scikit-learn
+numpy
+requests
+beautifulsoup4

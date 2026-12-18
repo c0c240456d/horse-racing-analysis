@@ -6,9 +6,13 @@ import streamlit as st
 # ==========================================
 
 st.set_page_config(
+
     page_title="競馬データ分析ツール",
+
     page_icon="🐎",
+
     layout="wide",
+
     initial_sidebar_state="expanded"
 )
 
@@ -21,6 +25,7 @@ from views.jockey_search import show_jockey_search
 from views.comparison import show_comparison
 from views.condition_search import show_condition_search
 from views.project_guide import render as show_project_guide
+from views.prediction import show_prediction
 
 
 # ==========================================
@@ -28,9 +33,13 @@ from views.project_guide import render as show_project_guide
 # ==========================================
 
 SEARCH_TYPES = [
+
     "馬検索",
+
     "騎手検索",
+
     "条件別検索",
+
     "馬・騎手比較"
 ]
 
@@ -79,9 +88,13 @@ with st.sidebar:
 
     # メインダッシュボード
     st.button(
+
         "🏠 メインダッシュボード",
+
         use_container_width=True,
+
         on_click=change_page,
+
         args=("メインダッシュボード",)
     )
 
@@ -94,34 +107,63 @@ with st.sidebar:
         for search_type in SEARCH_TYPES:
 
             st.button(
+
                 search_type,
+
                 key=f"sidebar_{search_type}",
+
                 use_container_width=True,
+
                 on_click=change_page,
+
                 args=("検索", search_type)
             )
 
+    # 勝率予測
+    st.button(
+
+        "📊 勝率予測",
+
+        use_container_width=True,
+
+        on_click=change_page,
+
+        args=("勝率予測",)
+    )
+
     # 開催予定レース
     st.button(
+
         "📅 開催予定レース",
+
         use_container_width=True,
+
         on_click=change_page,
+
         args=("開催予定レース",)
     )
 
     # 用語集
     st.button(
+
         "📖 用語集",
+
         use_container_width=True,
+
         on_click=change_page,
+
         args=("用語集",)
     )
 
     # アプリの機能紹介
     st.button(
+
         "📘 アプリの機能紹介",
+
         use_container_width=True,
+
         on_click=change_page,
+
         args=("機能紹介",)
     )
 
@@ -141,7 +183,6 @@ if st.session_state.page == "メインダッシュボード":
 
 elif st.session_state.page == "検索":
 
-    # 条件別検索は独立した画面として表示
     if st.session_state.search_type == "条件別検索":
 
         show_condition_search()
@@ -150,52 +191,54 @@ elif st.session_state.page == "検索":
 
         st.title("🔍 検索")
 
-        # 検索方法の選択状態を同期
         st.session_state.search_method_widget = (
             st.session_state.search_type
         )
 
         selected = st.selectbox(
+
             "検索方法",
+
             SEARCH_TYPES,
+
             key="search_method_widget",
+
             on_change=sync_search_type
         )
 
-        # 条件別検索への切り替え
         if selected == "条件別検索":
 
             st.session_state.search_type = selected
+
             st.rerun()
 
-        # 比較画面の重複した見出しを防ぐ
         if selected != "馬・騎手比較":
 
             st.subheader(selected)
 
-        # ----------------------------------
         # 馬検索
-        # ----------------------------------
-
         if selected == "馬検索":
 
             show_horse_search()
 
-        # ----------------------------------
         # 騎手検索
-        # ----------------------------------
-
         elif selected == "騎手検索":
 
             show_jockey_search()
 
-        # ----------------------------------
         # 馬・騎手比較
-        # ----------------------------------
-
         elif selected == "馬・騎手比較":
 
             show_comparison()
+
+
+# ==========================================
+# 勝率予測画面
+# ==========================================
+
+elif st.session_state.page == "勝率予測":
+
+    show_prediction()
 
 
 # ==========================================
@@ -214,6 +257,7 @@ elif st.session_state.page == "開催予定レース":
 elif st.session_state.page == "用語集":
 
     show_glossary()
+
 
 # ==========================================
 # 機能紹介画面
