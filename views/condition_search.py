@@ -1,12 +1,27 @@
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
+
+from utils.comparison_state import (
+    MAX_SELECTIONS,
+    add_target,
+    get_saved,
+    move_to_comparison,
+    remove_target,
+    set_saved,
+)
 
 
 CSV_PATH = Path(__file__).resolve().parent.parent / "data" / "2023_2025_all_races.csv"
 PRIOR_STRENGTH = 4  # 2024・2025年の検証結果を踏まえた試験採用値
 WIN_WEIGHT = 0.5
+
+FOREST_GREEN = "#2d6a4f"
+GOLD = "#c89d3c"
+SILVER = "#7f918c"
+BRONZE = "#b87344"
 
 
 @st.cache_data(show_spinner="レースデータを読み込んでいます…")
@@ -82,7 +97,137 @@ def filter_races(df, filters):
     return filtered
 
 
-def show_race_detail(df, race_id):
+# ==========================================
+# 比較リスト連携用コールバック・UI
+# ==========================================
+
+def add_selected_targets(mode, widget_key):
+    selected = st.session_state.get(widget_key, [])
+    for name in selected:
+        add_target(mode, name)
+    st.session_state[widget_key] = []
+
+
+def clear_targets(mode):
+    set_saved(mode, [])
+
+
+def move_to_comparison_from_condition(mode, filters, inherit_key):
+    if filters and st.session_state.get(inherit_key, False):
+        st.session_state["comparison_course"] = filters.get("venue", "すべて")
+        st.session_state["comparison_surface"] = filters.get("course", "すべて")
+        distance = filters.get("distance", "すべて")
+        st.session_state["comparison_distance"] = (
+            "すべて" if distance == "すべて" else int(distance)
+        )
+        st.session_state["comparison_track"] = filters.get("track", "すべて")
+    move_to_comparison(mode)
+
+
+def format_inherited_conditions(filters):
+    if not filters:
+        return "すべての条件"
+    parts = []
+    for key, suffix in [
+        ("venue", ""),
+        ("course", ""),
+        ("distance", "m"),
+        ("track", ""),
+    ]:
+        value = filters.get(key, "すべて")
+        if value != "すべて":
+            parts.append(f"{value}{suffix}")
+    return " / ".join(parts) if parts else "すべての条件"
+
+
+def show_comparison_picker(mode, options, label_map, prefix, filters):
+    saved = get_saved(mode)
+    unit = "頭" if mode == "馬" else "人"
+    remaining = MAX_SELECTIONS - len(saved)
+
+    available = [name for name in options if name not in saved]
+    select_key = f"{prefix}_{mode}_select"
+    inherit_key = f"{prefix}_{mode}_inherit"
+
+    if select_key in st.session_state:
+        st.session_state[select_key] = [
+            name for name in st.session_state[select_key]
+            if name in available
+        ][: max(0, remaining)]
+
+    selected = st.multiselect(
+        f"比較リストに追加する{mode}を選択（残り追加可能：{remaining}{unit}）",
+        options=available,
+        max_selections=max(1, remaining),
+        format_func=lambda x: label_map.get(x, x),
+        placeholder=(
+            f"上限（{MAX_SELECTIONS}{unit}）に達しています"
+            if remaining == 0
+            else f"{mode}を選択してください"
+        ),
+        disabled=(remaining == 0 or not available),
+        key=select_key,
+    )
+
+    st.checkbox(
+        f"検索条件を比較画面に引き継ぐ（{format_inherited_conditions(filters)}）",
+        value=True,
+        key=inherit_key,
+    )
+
+    col1, col2, col3 = st.columns([2, 2, 1])
+    with col1:
+        st.button(
+            "＋ 比較リストに追加",
+            key=f"{prefix}_{mode}_add_btn",
+            disabled=(not selected or remaining == 0),
+            on_click=add_selected_targets,
+            args=(mode, select_key),
+            use_container_width=True,
+        )
+    with col2:
+        st.button(
+            f"{mode}の比較画面へ移動 →",
+            key=f"{prefix}_{mode}_move_btn",
+            disabled=not saved,
+            on_click=move_to_comparison_from_condition,
+            args=(mode, filters, inherit_key),
+            use_container_width=True,
+            type="primary",
+        )
+    with col3:
+        st.button(
+            "全削除",
+            key=f"{prefix}_{mode}_clear_btn",
+            disabled=not saved,
+            on_click=clear_targets,
+            args=(mode,),
+            use_container_width=True,
+        )
+
+    st.caption(f"現在の比較リスト（{mode}）：{len(saved)}/{MAX_SELECTIONS}{unit}")
+    if not saved:
+        st.caption(f"気になる{mode}を追加すると、比較画面で入力せずにそのまま比較できます。")
+    else:
+        if len(saved) == 1:
+            st.caption(f"あと1{unit}以上追加すると比較できます。")
+        elif len(saved) >= MAX_SELECTIONS:
+            st.caption(f"比較できる対象は最大{MAX_SELECTIONS}件です。入れ替える場合は削除してください。")
+
+        for i, item in enumerate(saved):
+            left, right = st.columns([5, 1])
+            with left:
+                st.write(f"・{item}")
+            with right:
+                st.button(
+                    "削除",
+                    key=f"{prefix}_{mode}_remove_{i}",
+                    on_click=remove_target,
+                    args=(mode, item),
+                )
+
+
+def show_race_detail(df, race_id, filters):
     race = df[df["race_id"] == str(race_id)].copy()
     if race.empty:
         st.warning("レース詳細が見つかりません。")
@@ -120,6 +265,52 @@ def show_race_detail(df, race_id):
             "着差", "人気", "単勝オッズ", "後3F", "コーナー通過順", "馬体重(増減)",
         ]
         st.dataframe(race[columns], hide_index=True, use_container_width=True)
+
+        st.markdown("#### ⚖️ このレースの馬・騎手を比較リストに追加")
+        horse_options = []
+        horse_labels = {}
+        jockey_options = []
+        jockey_labels = {}
+
+        for _, row in race.iterrows():
+            rank_label = (
+                f"{int(row['着順数値'])}着"
+                if pd.notna(row["着順数値"])
+                else str(row["着順"])
+            )
+            horse = str(row["馬名"]).strip() if pd.notna(row["馬名"]) else ""
+            jockey = str(row["騎手"]).strip() if pd.notna(row["騎手"]) else ""
+
+            if horse and horse not in horse_labels:
+                horse_options.append(horse)
+                jockey_suffix = f"（騎手：{jockey}）" if jockey else ""
+                horse_labels[horse] = f"{rank_label}：{horse}{jockey_suffix}"
+
+            if jockey and jockey not in jockey_labels:
+                jockey_options.append(jockey)
+                horse_suffix = f"（{rank_label}：{horse}）" if horse else ""
+                jockey_labels[jockey] = f"{jockey}{horse_suffix}"
+
+        tab_horse, tab_jockey = st.tabs([
+            "🐎 馬を比較リストに追加",
+            "🏇 騎手を比較リストに追加",
+        ])
+        with tab_horse:
+            show_comparison_picker(
+                "馬",
+                horse_options,
+                horse_labels,
+                prefix=f"race_detail_{race_id}",
+                filters=filters,
+            )
+        with tab_jockey:
+            show_comparison_picker(
+                "騎手",
+                jockey_options,
+                jockey_labels,
+                prefix=f"race_detail_{race_id}",
+                filters=filters,
+            )
 
 
 def calculate_horse_performance(filtered, prior_strength=PRIOR_STRENGTH):
@@ -159,7 +350,154 @@ def calculate_horse_performance(filtered, prior_strength=PRIOR_STRENGTH):
     return summary, baseline_win, baseline_top3
 
 
-def show_horse_analysis(filtered):
+# ==========================================
+# 上位馬の評価比較グラフ（ロリポップ）
+# ==========================================
+
+def rank_tier(rank):
+    if rank == 1:
+        return "1位"
+    if rank == 2:
+        return "2位"
+    if rank == 3:
+        return "3位"
+    return "4位以下"
+
+
+def show_horse_ranking_chart(ranked):
+    if ranked.empty:
+        st.info("グラフに表示できるデータがありません。")
+        return
+
+    with st.container(border=True):
+        top_n = st.radio(
+            "表示頭数",
+            [5, 10, 15],
+            index=1,
+            horizontal=True,
+            format_func=lambda x: f"上位{x}頭",
+            key="condition_chart_top_n",
+        )
+
+        top_df = ranked.head(top_n).copy()
+        top_df["表示名"] = top_df.apply(
+            lambda r: f"{int(r['順位'])}位  {r['馬名']}", axis=1
+        )
+        top_df["表示値"] = top_df.apply(
+            lambda r: f"{r['実績評価値']:.1f}（{int(r['出走数'])}戦）", axis=1
+        )
+        top_df["順位区分"] = top_df["順位"].map(rank_tier)
+        top_df["開始値"] = 0.0
+        labels = top_df["表示名"].tolist()
+
+        tier_scale = alt.Scale(
+            domain=["1位", "2位", "3位", "4位以下"],
+            range=[GOLD, SILVER, BRONZE, FOREST_GREEN],
+        )
+
+        max_val = float(top_df["実績評価値"].max())
+        x_max = min(125.0, max(50.0, max_val * 1.32))
+
+        y_axis = alt.Y(
+            "表示名:N",
+            title=None,
+            sort=labels,
+            axis=alt.Axis(
+                labelLimit=300,
+                labelFontSize=13,
+                labelPadding=12,
+            ),
+        )
+
+        tooltips = [
+            alt.Tooltip("順位:Q", title="順位", format="d"),
+            alt.Tooltip("馬名:N", title="馬名"),
+            alt.Tooltip("実績評価値:Q", title="総合実績評価値", format=".1f"),
+            alt.Tooltip("出走数:Q", title="出走数", format="d"),
+            alt.Tooltip("勝率:Q", title="実際の勝率（%）", format=".1f"),
+            alt.Tooltip("3着以内率:Q", title="実際の3着以内率（%）", format=".1f"),
+            alt.Tooltip("データ量の目安:N", title="データ量の目安"),
+        ]
+
+        stems = (
+            alt.Chart(top_df)
+            .mark_rule(strokeWidth=4, opacity=0.85)
+            .encode(
+                y=y_axis,
+                x=alt.X(
+                    "開始値:Q",
+                    title="総合実績評価値",
+                    scale=alt.Scale(domain=[0, x_max]),
+                ),
+                x2="実績評価値:Q",
+                color=alt.Color(
+                    "順位区分:N",
+                    scale=tier_scale,
+                    legend=alt.Legend(orient="top", title=None),
+                ),
+                tooltip=tooltips,
+            )
+        )
+
+        dots = (
+            alt.Chart(top_df)
+            .mark_circle(size=240, opacity=1.0)
+            .encode(
+                y=y_axis,
+                x=alt.X(
+                    "実績評価値:Q",
+                    title="総合実績評価値",
+                    scale=alt.Scale(domain=[0, x_max]),
+                ),
+                color=alt.Color("順位区分:N", scale=tier_scale, legend=None),
+                tooltip=tooltips,
+            )
+        )
+
+        inner_dots = (
+            alt.Chart(top_df)
+            .mark_circle(size=55, color="#ffffff", opacity=0.95)
+            .encode(
+                y=y_axis,
+                x=alt.X(
+                    "実績評価値:Q",
+                    title="総合実績評価値",
+                    scale=alt.Scale(domain=[0, x_max]),
+                ),
+            )
+        )
+
+        value_text = (
+            alt.Chart(top_df)
+            .mark_text(
+                align="left",
+                dx=14,
+                fontSize=13,
+                fontWeight="bold",
+            )
+            .encode(
+                y=y_axis,
+                x=alt.X(
+                    "実績評価値:Q",
+                    title="総合実績評価値",
+                    scale=alt.Scale(domain=[0, x_max]),
+                ),
+                text="表示値:N",
+            )
+        )
+
+        chart = (stems + dots + inner_dots + value_text).properties(
+            height=max(240, len(top_df) * 46)
+        )
+
+        st.altair_chart(chart, use_container_width=True)
+        st.caption(
+            "1位：金 ／ 2位：銀 ／ 3位：銅 ／ 4位以下：緑。"
+            "点や線にカーソルを合わせると勝率や3着以内率の詳細を確認できます。"
+        )
+
+
+def show_horse_analysis(filtered, filters):
     section_label("04", "HORSE PERFORMANCE ANALYSIS")
     st.subheader("🏇 条件別・馬の総合実績評価")
     st.caption("現在の検索条件に一致した過去の記録から、勝利と3着以内の実績を比較します。")
@@ -182,7 +520,6 @@ def show_horse_analysis(filtered):
     c2.metric("ランキング対象", f"{len(ranked):,}頭")
     c3.metric("条件全体の3着以内率", f"{baseline_top3 * 100:.1f}%")
 
-    # 対象データ数を明示し、検索条件を厳しくした場合の限界を示す。
     if len(filtered) < 100 or len(summary) < 20:
         st.warning(
             "この検索条件では分析に使えるデータが少なめです。"
@@ -229,13 +566,26 @@ def show_horse_analysis(filtered):
         },
     )
 
+    with st.container(border=True):
+        st.markdown("#### ⚖️ ランキングの馬を比較リストに追加")
+        ranking_options = ranked["馬名"].tolist()
+        ranking_labels = {
+            row["馬名"]: (
+                f"{int(row['順位'])}位：{row['馬名']}"
+                f"（評価値 {row['実績評価値']:.1f} / {int(row['出走数'])}戦）"
+            )
+            for _, row in ranked.iterrows()
+        }
+        show_comparison_picker(
+            "馬",
+            ranking_options,
+            ranking_labels,
+            prefix="horse_ranking",
+            filters=filters,
+        )
+
     st.markdown("#### 📊 上位馬の評価比較")
-    st.bar_chart(
-        ranked.head(10).set_index("馬名")[["実績評価値"]],
-        horizontal=True,
-        x_label="総合実績評価値",
-        y_label="馬名",
-    )
+    show_horse_ranking_chart(ranked)
 
     with st.expander("📖 評価方法と注意点"):
         st.markdown(
@@ -315,7 +665,8 @@ def show_condition_search():
         st.info("条件を指定して検索ボタンを押してください。")
         return
 
-    filtered = filter_races(df, st.session_state.condition_filters)
+    filters = st.session_state.condition_filters
+    filtered = filter_races(df, filters)
     st.divider()
     section_label("02", "SEARCH RESULTS")
     st.subheader("検索結果")
@@ -374,12 +725,12 @@ def show_condition_search():
         index = event.selection.rows[0]
         if 0 <= index < len(race_summary):
             st.divider()
-            show_race_detail(filtered, race_summary.iloc[index]["race_id"])
+            show_race_detail(filtered, race_summary.iloc[index]["race_id"], filters)
     else:
         st.caption("レースを選択すると、ここに詳細が表示されます。")
 
     st.divider()
-    show_horse_analysis(filtered)
+    show_horse_analysis(filtered, filters)
 
     st.divider()
     section_label("05", "DATA EXPORT")
