@@ -5,6 +5,7 @@ from html import escape
 
 from utils.data_loader import load_data
 from utils.comparison_state import show_comparison_actions
+from utils.search_utils import search_name
 
 
 GREEN = "#20543c"
@@ -575,7 +576,6 @@ def show_rank_chart(data, jockey=False):
 
 # ==========================================
 # 人気と実際の着順
-# 円グラフから横棒グラフに変更
 # ==========================================
 
 def show_popularity_summary(data):
@@ -753,26 +753,14 @@ def show_horse_search():
 
     df = load_data()
 
-    horses = sorted(
-        df["馬名"]
-        .dropna()
-        .unique()
-        .tolist()
-    )
-
-    horse_name = st.selectbox(
-        "馬名を検索",
-        horses,
-        index=None,
-        placeholder="馬名を入力して検索",
-        key="horse_search_name"
+    # ひらがな・カタカナ検索に対応
+    horse_name = search_name(
+        df,
+        column="馬名",
+        key="horse_search"
     )
 
     if horse_name is None:
-
-        st.info(
-            "検索したい馬の名前を入力してください。"
-        )
 
         return
 
