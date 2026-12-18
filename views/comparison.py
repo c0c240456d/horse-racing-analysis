@@ -1,4 +1,3 @@
-
 import streamlit as st
 import pandas as pd
 import altair as alt
@@ -9,17 +8,17 @@ from utils.comparison_state import comparison_inputs
 from views.horse_search import (
     apply_horse_style,
     show_hero,
-    metric_card,
     sort_history,
     valid_results,
     show_result_table,
     show_rate_chart,
+    show_readable_chart,
     ACCENT
 )
 
 
 # ==========================================
-# 成績の計算
+# 比較成績の計算
 # ==========================================
 
 def calculate_result(data, name):
@@ -81,10 +80,7 @@ def show_single_chart(
 
     if graph.empty:
 
-        st.info(
-            "表示できるデータがありません。"
-        )
-
+        st.info("表示できるデータがありません。")
         return
 
     graph["表示値"] = graph[column].map(
@@ -96,9 +92,13 @@ def show_single_chart(
     )
 
     max_value = (
-        115
+        125
         if percent
-        else max(5, graph[column].max() * 1.25)
+        else max(
+            5,
+            graph[column].max() * 1.3,
+            graph[column].max() + 2
+        )
     )
 
     x = alt.X(
@@ -110,17 +110,21 @@ def show_single_chart(
         ),
 
         scale=alt.Scale(
-            domain=[0, max_value]
+            domain=[0, max_value],
+            nice=False
         ),
 
         axis=(
             alt.Axis(
-                values=[0, 20, 40, 60, 80, 100]
+                values=[0, 25, 50, 75, 100],
+                labelOverlap="greedy"
             )
             if percent
-            else alt.Axis()
+            else alt.Axis(
+                tickCount=5,
+                labelOverlap="greedy"
+            )
         )
-
     )
 
     tooltip = [
@@ -142,14 +146,14 @@ def show_single_chart(
             title=None,
             sort=graph["名前"].tolist(),
             axis=alt.Axis(
-                labelLimit=300
+                labelLimit=220,
+                labelOverlap=False
             )
         ),
 
         x=x,
 
         tooltip=tooltip
-
     )
 
     bars = base.mark_bar(
@@ -160,24 +164,22 @@ def show_single_chart(
 
     text = base.mark_text(
         align="left",
-        dx=6,
-        fontSize=12
+        baseline="middle",
+        dx=7,
+        fontSize=13
     ).encode(
         text="表示値:N"
     )
 
     chart = (bars + text).properties(
-        height=max(160, len(graph) * 55)
+        height=max(100, len(graph) * 64)
     )
 
-    st.altair_chart(
-        chart,
-        use_container_width=True
-    )
+    show_readable_chart(chart)
 
 
 # ==========================================
-# 最も良い成績の取得
+# 最も良い成績を取得
 # ==========================================
 
 def get_best(
@@ -222,7 +224,6 @@ def get_best(
         else f"{value:.1f}%",
 
         "tie" if tied else "best"
-
     )
 
 
@@ -236,7 +237,6 @@ def show_comparison():
 
     df = load_data()
 
-    # トップバナー
     show_hero(
         "COMPARISON ANALYTICS",
         "⚖️ 馬・騎手の成績比較",
@@ -244,9 +244,9 @@ def show_comparison():
         "過去成績や直近成績を比較できます。"
     )
 
-    # --------------------------------------
-    # 比較対象の引き継ぎ
-    # --------------------------------------
+    # ======================================
+    # 比較対象
+    # ======================================
 
     mode, selected = comparison_inputs(df)
 
@@ -268,15 +268,12 @@ def show_comparison():
 
     if len(selected) < 2:
 
-        st.info(
-            "比較する対象を2つ以上選択してください。"
-        )
-
+        st.info("比較する対象を2つ以上選択してください。")
         return
 
-    # --------------------------------------
+    # ======================================
     # 比較条件
-    # --------------------------------------
+    # ======================================
 
     with st.expander(
         "比較条件を設定する",
@@ -338,9 +335,9 @@ def show_comparison():
                 key="comparison_track"
             )
 
-    # --------------------------------------
+    # ======================================
     # 条件による絞り込み
-    # --------------------------------------
+    # ======================================
 
     filtered = df[
         df[target].isin(selected)
@@ -376,11 +373,12 @@ def show_comparison():
         )
     )
 
-    # --------------------------------------
+    # ======================================
     # 比較データの作成
-    # --------------------------------------
+    # ======================================
 
     results = []
+
     recent_results = []
 
     for name in selected:
@@ -394,10 +392,7 @@ def show_comparison():
         )
 
         results.append(
-            calculate_result(
-                data,
-                name
-            )
+            calculate_result(data, name)
         )
 
         recent_results.append(
@@ -413,9 +408,9 @@ def show_comparison():
         recent_results
     )
 
-    # --------------------------------------
+    # ======================================
     # データ不足の確認
-    # --------------------------------------
+    # ======================================
 
     for _, row in result.iterrows():
 
@@ -438,50 +433,30 @@ def show_comparison():
 
     if (result["出走回数"] > 0).sum() == 0:
 
-        st.warning(
-            "比較できる成績データがありません。"
-        )
-
+        st.warning("比較できる成績データがありません。")
         return
 
     reliable = result[
         result["出走回数"] >= min_count
     ]
 
-    # --------------------------------------
+    # ======================================
     # 比較結果の概要
-    # --------------------------------------
+    # ======================================
 
     st.subheader("比較結果の概要")
 
     metrics = [
-
-        (
-            "最高勝率",
-            "勝率",
-            False
-        ),
-
-        (
-            "最高3着以内率",
-            "3着以内率",
-            False
-        ),
-
-        (
-            "最も良い平均着順",
-            "平均着順",
-            True
-        )
-
+        ("最高勝率", "勝率", False),
+        ("最高3着以内率", "3着以内率", False),
+        ("最も良い平均着順", "平均着順", True)
     ]
 
     bests = []
 
-    for col, (label, field, ascending) in zip(
-        st.columns(3),
-        metrics
-    ):
+    overview = []
+
+    for label, field, ascending in metrics:
 
         name, value, status = get_best(
             reliable,
@@ -493,28 +468,49 @@ def show_comparison():
             (field, name, value, status)
         )
 
-        with col:
+        overview.append({
 
-            metric_card(
-                label,
-                value,
-                name=name
+            "比較指標": label,
+
+            "最も良い成績の対象": name,
+
+            "成績": value
+
+        })
+
+    st.dataframe(
+        pd.DataFrame(overview),
+        hide_index=True,
+        use_container_width=True,
+        column_config={
+
+            "比較指標": st.column_config.TextColumn(
+                width="medium"
+            ),
+
+            "最も良い成績の対象": st.column_config.TextColumn(
+                width="large"
+            ),
+
+            "成績": st.column_config.TextColumn(
+                width="small"
             )
+
+        }
+    )
 
     st.caption(
         f"{count_label}データが{min_count}件以上の"
         "対象から概要を表示しています。"
     )
 
-    # --------------------------------------
+    # ======================================
     # 比較結果のまとめ
-    # --------------------------------------
+    # ======================================
 
     with st.container(border=True):
 
-        st.markdown(
-            "### 比較結果のまとめ"
-        )
+        st.markdown("### 比較結果のまとめ")
 
         if len(reliable) < 2:
 
@@ -556,9 +552,9 @@ def show_comparison():
             "今後のレース結果を保証するものではありません。"
         )
 
-    # --------------------------------------
-    # タブ
-    # --------------------------------------
+    # ======================================
+    # 比較分析タブ
+    # ======================================
 
     tab1, tab2, tab3 = st.tabs([
         "基本成績",
@@ -575,7 +571,7 @@ def show_comparison():
     ]
 
     # ======================================
-    # タブ1・2：基本成績と直近成績
+    # 基本成績・直近成績
     # ======================================
 
     for tab, data, title in [
@@ -616,23 +612,18 @@ def show_comparison():
                         )
 
             show_result_table(
-
                 data[table_columns].rename(
                     columns={
-                        "出走回数":
-                            f"集計{count_label}回数"
+                        "出走回数": f"集計{count_label}回数"
                     }
                 )
-
             )
 
             graph = data[
                 data["出走回数"] > 0
             ]
 
-            st.markdown(
-                "### 勝率・3着以内率"
-            )
+            st.markdown("### 勝率・3着以内率")
 
             show_rate_chart(
                 graph,
@@ -640,9 +631,7 @@ def show_comparison():
                 "出走回数"
             )
 
-            st.markdown(
-                "### 平均着順"
-            )
+            st.markdown("### 平均着順")
 
             show_single_chart(
                 graph,
@@ -654,14 +643,12 @@ def show_comparison():
             )
 
     # ======================================
-    # タブ3：人気分析
+    # 人気分析
     # ======================================
 
     with tab3:
 
-        st.subheader(
-            "人気と実際の成績の比較"
-        )
+        st.subheader("人気と実際の成績の比較")
 
         st.write(
             "人気順位より実際の着順が良かった"

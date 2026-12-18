@@ -1,4 +1,3 @@
-
 import streamlit as st
 import altair as alt
 
@@ -15,12 +14,12 @@ from views.horse_search import (
     calculate_results,
     show_result_table,
     show_rate_chart,
+    show_readable_chart,
     show_history,
     show_rank_chart,
     show_popularity_summary,
     trend_comment,
-    GREEN,
-    LIGHT_GREEN
+    GREEN
 )
 
 
@@ -33,10 +32,6 @@ def show_jockey_search():
     apply_horse_style()
 
     df = load_data()
-
-    # --------------------------------------
-    # 騎手名検索
-    # --------------------------------------
 
     jockeys = sorted(
         df["騎手"].dropna().unique().tolist()
@@ -52,10 +47,7 @@ def show_jockey_search():
 
     if jockey_name is None:
 
-        st.info(
-            "検索したい騎手の名前を入力してください。"
-        )
-
+        st.info("検索したい騎手の名前を入力してください。")
         return
 
     jockey_df = sort_history(
@@ -64,13 +56,11 @@ def show_jockey_search():
 
     valid = valid_results(jockey_df)
 
-    # トップバナー
     show_hero(
         "JOCKEY ANALYTICS",
         f"🏇 {jockey_name}"
     )
 
-    # 比較リスト
     show_comparison_actions(
         "騎手",
         jockey_name
@@ -78,15 +68,12 @@ def show_jockey_search():
 
     if valid.empty:
 
-        st.warning(
-            "分析できる成績データがありません。"
-        )
-
+        st.warning("分析できる成績データがありません。")
         return
 
-    # --------------------------------------
+    # ======================================
     # 基本成績
-    # --------------------------------------
+    # ======================================
 
     st.subheader("基本成績")
 
@@ -101,10 +88,6 @@ def show_jockey_search():
             "騎乗データが少ないため、"
             "分析結果は参考値です。"
         )
-
-    # --------------------------------------
-    # 分析結果のまとめ
-    # --------------------------------------
 
     with st.container(border=True):
 
@@ -124,7 +107,9 @@ def show_jockey_search():
 
         course = course[
             course["騎乗回数"] >= 30
-        ].dropna(subset=["勝率"])
+        ].dropna(
+            subset=["勝率"]
+        )
 
         if not course.empty:
 
@@ -135,7 +120,7 @@ def show_jockey_search():
             for _, row in best.iterrows():
 
                 st.write(
-                    "30回以上騎乗した競馬場の中では、"
+                    f"30回以上騎乗した競馬場の中では、"
                     f"{row['競馬場']}の勝率が最も高く、"
                     f"{row['勝率']:.1f}%です"
                     f"（{int(row['騎乗回数'])}回騎乗）。"
@@ -148,10 +133,6 @@ def show_jockey_search():
             "騎手の能力だけを評価した結果ではありません。"
         )
 
-    # --------------------------------------
-    # タブ
-    # --------------------------------------
-
     tab1, tab2, tab3, tab4, tab5 = st.tabs([
         "直近成績",
         "年別成績",
@@ -161,7 +142,7 @@ def show_jockey_search():
     ])
 
     # ======================================
-    # タブ1：直近成績
+    # 直近成績
     # ======================================
 
     with tab1:
@@ -209,7 +190,7 @@ def show_jockey_search():
         )
 
     # ======================================
-    # タブ2：年別成績
+    # 年別成績
     # ======================================
 
     with tab2:
@@ -237,7 +218,7 @@ def show_jockey_search():
         )
 
     # ======================================
-    # タブ3：条件別成績
+    # 条件別成績
     # ======================================
 
     with tab3:
@@ -297,7 +278,7 @@ def show_jockey_search():
         )
 
     # ======================================
-    # タブ4：人気分析
+    # 人気分析
     # ======================================
 
     with tab4:
@@ -312,9 +293,7 @@ def show_jockey_search():
 
         if popularity.empty:
 
-            st.info(
-                "人気に関するデータがありません。"
-            )
+            st.info("人気に関するデータがありません。")
 
         else:
 
@@ -329,21 +308,13 @@ def show_jockey_search():
             graph = popularity[
                 popularity["騎乗回数"] >= min_count
             ].melt(
-
-                id_vars=[
-                    "人気",
-                    "騎乗回数"
-                ],
-
-                value_vars=[
-                    "勝率",
-                    "3着以内率"
-                ],
-
+                id_vars=["人気", "騎乗回数"],
+                value_vars=["勝率", "3着以内率"],
                 var_name="指標",
                 value_name="割合"
-
-            ).dropna(subset=["割合"])
+            ).dropna(
+                subset=["割合"]
+            )
 
             if graph.empty:
 
@@ -364,7 +335,10 @@ def show_jockey_search():
                         title="人気順位",
                         axis=alt.Axis(
                             format="d",
-                            tickMinStep=1
+                            tickMinStep=1,
+                            tickCount=7,
+                            labelAngle=0,
+                            labelOverlap="greedy"
                         ),
                         scale=alt.Scale(zero=False)
                     ),
@@ -380,15 +354,19 @@ def show_jockey_search():
                     color=alt.Color(
                         "指標:N",
                         scale=alt.Scale(
-                            domain=[
-                                "勝率",
-                                "3着以内率"
-                            ],
-                            range=[
-                                GREEN,
-                                LIGHT_GREEN
-                            ]
+                            domain=["勝率", "3着以内率"],
+                            range=[GREEN, "#47818c"]
+                        ),
+                        legend=alt.Legend(
+                            orient="top",
+                            title=None,
+                            columns=2
                         )
+                    ),
+
+                    strokeDash=alt.StrokeDash(
+                        "指標:N",
+                        legend=None
                     ),
 
                     tooltip=[
@@ -404,12 +382,9 @@ def show_jockey_search():
                         "騎乗回数:Q"
                     ]
 
-                ).properties(height=300)
+                ).properties(height=340)
 
-                st.altair_chart(
-                    chart,
-                    use_container_width=True
-                )
+                show_readable_chart(chart)
 
             st.caption(
                 "表には全人気順位を表示し、"
@@ -419,14 +394,12 @@ def show_jockey_search():
 
             st.divider()
 
-            st.subheader(
-                "人気と実際の着順"
-            )
+            st.subheader("人気と実際の着順")
 
             show_popularity_summary(valid)
 
     # ======================================
-    # タブ5：騎乗履歴
+    # 騎乗履歴
     # ======================================
 
     with tab5:
@@ -435,9 +408,7 @@ def show_jockey_search():
 
         history = jockey_df.copy()
 
-        history["年"] = (
-            history["日付"].dt.year
-        )
+        history["年"] = history["日付"].dt.year
 
         years = sorted(
             history["年"]
